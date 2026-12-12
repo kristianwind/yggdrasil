@@ -8,6 +8,8 @@ same one-click "Runes".
 
 [**📖 Documentation**](docs/) · [**🌐 yggdrasilpanel.com**](https://yggdrasilpanel.com) · [**💬 Discord**](https://discord.gg/QM6TmJYvMS)
 
+[![Active installations in the last 30 days](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fbeacon.yggdrasilpanel.com%2Fapi%2Fbeacon%2Fcount&query=%24.count&label=active%20installs%20%C2%B7%2030%20days&style=flat&color=506657)](docs/guides/status-page-and-beacon.md#publishing-the-count)
+
 [![Yggdrasil dashboard](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
 
 - **One binary.** A single static Go binary with the web UI embedded. No separate

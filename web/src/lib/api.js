@@ -1,19 +1,22 @@
-// Thin REST client. Token is kept in localStorage and sent as a Bearer header.
-const TOKEN_KEY = "ygg_token";
+import { get } from "svelte/store";
+import { user, clearSession } from "./session.js";
 
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || "";
-}
-export function setToken(t) {
-  if (t) localStorage.setItem(TOKEN_KEY, t);
-  else localStorage.removeItem(TOKEN_KEY);
+// JSON, uploads and streamed responses all use the same HttpOnly cookie.
+async function raw(path, init, opts = {}) {
+  const current = get(user);
+  const res = await fetch(`/api${path}`, { ...init, credentials: "same-origin", mode: "same-origin" });
+  if (res.status === 401 && !opts.allow401) {
+    // A slow response from an old session must not sign out a new one.
+    if (current === get(user)) clearSession();
+    throw new Error("unauthorized");
+  }
+  return res;
 }
 
-async function request(method, path, body, opts = {}) {
+async function request(method, path, body, opts) {
   const headers = {};
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
+  // Ask new panels to omit the API bearer token from browser login responses.
+  if (opts?.cookieSession) headers["X-Yggdrasil-Session"] = "cookie";
   let fetchBody;
   if (body instanceof FormData) {
     fetchBody = body;
@@ -22,12 +25,7 @@ async function request(method, path, body, opts = {}) {
     fetchBody = JSON.stringify(body);
   }
 
-  const res = await fetch(`/api${path}`, { method, headers, body: fetchBody });
-  if (res.status === 401 && !opts.allow401) {
-    setToken("");
-    if (location.hash !== "#/login") location.hash = "#/login";
-    throw new Error("unauthorized");
-  }
+  const res = await raw(path, { method, headers, body: fetchBody }, opts);
   const text = await res.text();
   let data = null;
   try {
@@ -60,16 +58,15 @@ async function request(method, path, body, opts = {}) {
 }
 
 export const api = {
+  raw,
   get: (p, opts) => request("GET", p, undefined, opts),
   post: (p, b, opts) => request("POST", p, b, opts),
   put: (p, b, opts) => request("PUT", p, b, opts),
   del: (p, opts) => request("DELETE", p, undefined, opts),
 };
 
-// Build a WebSocket URL for an authenticated stream (token passed as query
-// param since browsers can't set headers on WebSocket handshakes).
+// Browsers send the same cookie on the WebSocket handshake.
 export function wsURL(path) {
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const token = encodeURIComponent(getToken());
-  return `${proto}://${location.host}/api${path}?token=${token}`;
+  return `${proto}://${location.host}/api${path}`;
 }

@@ -205,13 +205,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	loginAccountLock.reset(acctKey) // successful auth clears the failure counter
-	s.issueSession(w, userID, req.Username, role, tokenVer, requestIsHTTPS(r))
+	s.issueSession(w, r, userID, req.Username, role, tokenVer)
 }
 
 // issueSession mints a JWT for a fully-authenticated user, sets it as the
 // session cookie, and writes the standard login JSON response. Shared by the
 // password/2FA login and the passkey (WebAuthn) login.
-func (s *Server) issueSession(w http.ResponseWriter, userID, username, role string, tokenVer int, secure bool) {
+func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID, username, role string, tokenVer int) {
 	token, err := auth.GenerateToken(userID, username, role, tokenVer, s.cfg.Auth.SecretKey, s.cfg.Auth.SessionTTL)
 	if err != nil {
 		jsonError(w, "internal error", http.StatusInternalServerError)
@@ -227,26 +227,36 @@ func (s *Server) issueSession(w http.ResponseWriter, userID, username, role stri
 		// Secure when this login arrived over HTTPS, so the cookie is never
 		// offered to a plain-http request for the same name. Not unconditionally:
 		// a panel on http://<lan-ip>:8080 would then never get its cookie back.
-		Secure: secure,
+		Secure: requestIsHTTPS(r),
 	})
-	jsonOK(w, map[string]interface{}{
-		"token":    token,
-		"username": username,
-		"role":     role,
-	})
+	w.Header().Set("Cache-Control", "no-store")
+	result := map[string]string{"username": username, "role": role}
+	// Only the new web UI opts in. Existing API clients and cached builds
+	// still expect a bearer token in the response.
+	if r.Header.Get("X-Yggdrasil-Session") != "cookie" {
+		result["token"] = token
+	}
+	jsonOK(w, result)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// Bump the user's token_version so every JWT issued to them is revoked server-side
 	// (logout is otherwise only cosmetic — the bearer token stays valid until expiry).
-	if c := claimsFromContext(r.Context()); c != nil && c.UserID != "" {
-		s.db.ExecContext(r.Context(), "UPDATE users SET token_version = COALESCE(token_version,0)+1 WHERE id=?", c.UserID)
+	// Demo visitors share one account and must only clear their own cookie.
+	if c := claimsFromContext(r.Context()); !s.demoMode() && c != nil && c.UserID != "" {
+		if _, err := s.db.ExecContext(r.Context(), "UPDATE users SET token_version = COALESCE(token_version,0)+1 WHERE id=?", c.UserID); err != nil {
+			jsonError(w, "could not revoke session", http.StatusInternalServerError)
+			return
+		}
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:   "ygg_token",
-		Value:  "",
-		MaxAge: -1,
-		Path:   "/",
+		Name:     "ygg_token",
+		Value:    "",
+		MaxAge:   -1,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Secure:   requestIsHTTPS(r),
 	})
 	jsonOK(w, map[string]string{"status": "ok"})
 }

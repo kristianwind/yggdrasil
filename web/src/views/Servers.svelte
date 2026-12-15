@@ -229,9 +229,8 @@
     try {
       // The endpoint reads a raw gzip stream, so send the file directly rather
       // than through api.post (which would JSON-encode it).
-      const resp = await fetch("/api/servers/import", {
+      const resp = await api.raw("/servers/import", {
         method: "POST",
-        credentials: "include",
         headers: { "Content-Type": "application/gzip" },
         body: f,
       });

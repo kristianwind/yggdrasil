@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hirochachacha/go-smb2"
+	"github.com/cloudsoda/go-smb2"
 )
 
 // smbTarget speaks SMB2 natively (no host mount needed) for CIFS/SMB shares.
@@ -32,12 +32,14 @@ func openSMB(cfg Config) (Target, error) {
 	d := &smb2.Dialer{
 		Initiator: &smb2.NTLMInitiator{User: cfg.Username, Password: cfg.Password},
 	}
-	session, err := d.Dial(conn)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	session, err := d.DialConn(ctx, conn, cfg.Host)
 	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("smb session: %w", err)
 	}
-	share, err := session.Mount(cfg.Share)
+	share, err := session.WithContext(ctx).Mount(cfg.Share)
 	if err != nil {
 		session.Logoff()
 		conn.Close()

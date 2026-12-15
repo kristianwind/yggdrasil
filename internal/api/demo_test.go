@@ -31,6 +31,7 @@ func TestDemoRefusesEveryMutationItWasNotToldToAllow(t *testing.T) {
 	h := demoServer(t, true)
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodPost, "/api/servers"},
+		{http.MethodDelete, "/api/auth/logout"},
 		{http.MethodPost, "/api/servers/abc/start"},
 		{http.MethodPost, "/api/servers/abc/stop"},
 		{http.MethodDelete, "/api/servers/abc"},
@@ -55,16 +56,6 @@ func TestDemoRefusesEveryMutationItWasNotToldToAllow(t *testing.T) {
 func TestDemoAllowsSignIn(t *testing.T) {
 	if got := do(demoServer(t, true), http.MethodPost, "/api/auth/login").Code; got != http.StatusOK {
 		t.Errorf("login = %d, want 200", got)
-	}
-}
-
-// Logout is refused on purpose: it revokes every session for the shared demo
-// account, so one visitor pressing Sign out would eject everyone else. The web
-// UI discards its local token regardless of the response, so the button still
-// does the right thing for the person who pressed it.
-func TestDemoRefusesLogoutSoOneVisitorCannotEjectTheRest(t *testing.T) {
-	if got := do(demoServer(t, true), http.MethodPost, "/api/auth/logout").Code; got != http.StatusForbidden {
-		t.Errorf("logout = %d, want 403", got)
 	}
 }
 

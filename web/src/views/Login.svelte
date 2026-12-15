@@ -8,7 +8,7 @@
   let demoLogin = $state("");
   onMountDemo(async () => {
     try {
-      const v = await (await fetch("/api/version")).json();
+      const v = await api.get("/version", { allow401: true });
       isDemo = !!v?.demo;
       demoLogin = v?.demo_login || "";
     } catch { /* not fatal — the form still works */ }
@@ -72,8 +72,7 @@
   async function passkeyLogin() {
     busy = true;
     try {
-      const res = await loginWithPasskey();
-      if (!res || !res.token) throw new Error("passkey login failed");
+      await loginWithPasskey();
       location.hash = "#/";
     } catch (err) {
       // A user cancelling the browser prompt throws NotAllowedError/AbortError.

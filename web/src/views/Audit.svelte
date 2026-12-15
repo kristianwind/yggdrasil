@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { api, getToken } from "../lib/api.js";
+  import { api } from "../lib/api.js";
   import { toast } from "../lib/toast.js";
   import { formatTime } from "../lib/time.js";
 
@@ -34,9 +34,7 @@
   async function exportCsv() {
     try {
       const qs = queryString();
-      const res = await fetch(`/api/audit/export${qs ? "?" + qs : ""}`, {
-        headers: { Authorization: `Bearer ${getToken()}` },
-      });
+      const res = await api.raw(`/audit/export${qs ? "?" + qs : ""}`);
       if (!res.ok) throw new Error("export failed");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

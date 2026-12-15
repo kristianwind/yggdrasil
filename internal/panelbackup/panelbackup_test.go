@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/kristianwind/yggdrasil/internal/config"
 	"github.com/kristianwind/yggdrasil/internal/db"
+	"github.com/kristianwind/yggdrasil/internal/migrate"
 )
 
 const testKey = "s3cr3t-key-that-unlocks-everything"
@@ -27,7 +29,7 @@ func fixture(t *testing.T) (*config.Config, *sql.DB) {
 	}
 	t.Cleanup(func() { database.Close() })
 	if _, err := database.Exec(
-		`INSERT INTO servers (id, name, gameskill_id, data_dir, status) VALUES ('s1','Shop','wordpress','/data/s1','running')`); err != nil {
+		`INSERT INTO servers (id, name, gameskill_id, data_dir, status) VALUES ('s1','Shop','wordpress',?,'running')`, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{}
@@ -111,6 +113,53 @@ func TestRoundTripCarriesTheDatabaseAndTheKey(t *testing.T) {
 	}
 	if !dbFound {
 		t.Error("the bundle contains no database")
+	}
+}
+
+func TestPanelBackupLeavesServerDataAlone(t *testing.T) {
+	cfg, database := fixture(t)
+	var dir string
+	if err := database.QueryRow("SELECT data_dir FROM servers WHERE id='s1'").Scan(&dir); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "server.txt")
+	if err := os.WriteFile(file, []byte("before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := Create(cfg, database, "test", &buf); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := Open(&buf, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := entries(t, plain)
+	if len(files) != 2 || files["manifest.json"] == nil || files["db/yggdrasil.db"] == nil {
+		t.Fatalf("want only manifest and database, got %v", keys(files))
+	}
+	if err := os.WriteFile(file, []byte("after"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "restored.db")
+	man, err := migrate.ImportPanel(bytes.NewReader(plain), dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if man.SecretKey != testKey || len(man.Servers) != 1 || man.Servers[0].Name != "Shop" {
+		t.Fatal("panel restore lost the key or server index")
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != "after" {
+		t.Fatalf("server data changed during restore: %q, %v", got, err)
+	}
+	restored, err := db.Open(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	var got string
+	if err := restored.QueryRow("SELECT data_dir FROM servers WHERE id='s1'").Scan(&got); err != nil || got != dir {
+		t.Fatalf("restored server path = %q, want %q, err=%v", got, dir, err)
 	}
 }
 

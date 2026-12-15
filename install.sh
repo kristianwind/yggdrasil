@@ -70,6 +70,19 @@ install -d -o "$SERVICE_USER" -g "$SERVICE_USER" "$DATA_DIR"
 install -d "$CONFIG_DIR"
 
 # --- Binary ---------------------------------------------------------------
+# Resolve "latest" once so the binary, checksum and systemd files all come
+# from one release even if another tag lands during installation. A local
+# or custom binary remains an explicit operator override.
+DEPLOY_REF="main"
+if [ -z "$YGG_BINARY_FILE" ] && [ -z "$YGG_BINARY_URL" ]; then
+  if [ "$YGG_VER" = "latest" ]; then
+    RELEASE_URL="$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")" \
+      || die "Could not resolve the latest release"
+    YGG_VER="${RELEASE_URL##*/}"
+  fi
+  [[ "$YGG_VER" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Expected a release tag such as v0.3.40"
+  DEPLOY_REF="$YGG_VER"
+fi
 if [ -n "$YGG_BINARY_FILE" ]; then
   log "Installing Yggdrasil binary from local file $YGG_BINARY_FILE ..."
   install -m 0755 "$YGG_BINARY_FILE" "$BIN_PATH" \
@@ -78,23 +91,25 @@ if [ -n "$YGG_BINARY_FILE" ]; then
 else
   if [ -n "$YGG_BINARY_URL" ]; then
     DL_URL="$YGG_BINARY_URL"
-  elif [ "$YGG_VER" = "latest" ]; then
-    DL_URL="https://github.com/$REPO/releases/latest/download/yggdrasil-linux-$ARCH"
   else
     DL_URL="https://github.com/$REPO/releases/download/$YGG_VER/yggdrasil-linux-$ARCH"
   fi
   log "Downloading Yggdrasil binary ($ARCH) from $DL_URL ..."
   if curl -fsSL -o "$BIN_PATH.new" "$DL_URL"; then
+    if [ -z "$YGG_BINARY_URL" ]; then
+      if ! EXPECTED="$(curl -fsSL "${DL_URL%/*}/checksums.txt" | awk -v file="yggdrasil-linux-$ARCH" '$2==file || $2=="*"file {print $1}')" \
+        || ! [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] \
+        || ! printf '%s  %s\n' "$EXPECTED" "$BIN_PATH.new" | sha256sum --check --status; then
+        rm -f "$BIN_PATH.new"
+        die "Release checksum missing or invalid. Existing binary left untouched."
+      fi
+    fi
     chmod +x "$BIN_PATH.new"
     mv "$BIN_PATH.new" "$BIN_PATH"
     log "Installed $($BIN_PATH version 2>/dev/null || echo yggdrasil)"
   else
     rm -f "$BIN_PATH.new"
-    if [ -x "$BIN_PATH" ]; then
-      warn "Could not download release; keeping existing binary."
-    else
-      die "Could not download binary from $DL_URL (no release published yet? Set YGG_BINARY_URL/YGG_BINARY_FILE to test a local build)."
-    fi
+    die "Could not download binary from $DL_URL. Existing installation left untouched."
   fi
 fi
 
@@ -104,7 +119,7 @@ if [ ! -f "$CONFIG_FILE" ]; then
   log "Generating initial config..."
   FIRST_PW="$(head -c 12 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)"
   SECRET="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
-  cat > "$CONFIG_FILE" <<EOF
+  (umask 077; cat > "$CONFIG_FILE" <<EOF
 server:
   host: "0.0.0.0"
   port: 8080
@@ -122,6 +137,7 @@ admin:
   username: "admin"
   password: "$FIRST_PW"
 EOF
+  )
   chmod 640 "$CONFIG_FILE"
   chown root:"$SERVICE_USER" "$CONFIG_FILE"
 else
@@ -130,7 +146,7 @@ fi
 
 # --- systemd unit ---------------------------------------------------------
 log "Installing systemd service..."
-curl -fsSL -o "$SERVICE_FILE" "https://raw.githubusercontent.com/$REPO/main/deploy/yggdrasil.service" 2>/dev/null || \
+curl -fsSL -o "$SERVICE_FILE" "https://raw.githubusercontent.com/$REPO/$DEPLOY_REF/deploy/yggdrasil.service" 2>/dev/null || \
 cat > "$SERVICE_FILE" <<'EOF'
 [Unit]
 Description=Yggdrasil Game Server Management Panel
@@ -161,12 +177,12 @@ EOF
 log "Installing self-update service..."
 UPDATE_HELPER="/usr/local/bin/yggdrasil-update"
 rm -f /etc/sudoers.d/yggdrasil-update  # remove the old sudoers approach if present
-if curl -fsSL -o "$UPDATE_HELPER.new" "https://raw.githubusercontent.com/$REPO/main/deploy/yggdrasil-update.sh" 2>/dev/null \
+if curl -fsSL -o "$UPDATE_HELPER.new" "https://raw.githubusercontent.com/$REPO/$DEPLOY_REF/deploy/yggdrasil-update.sh" 2>/dev/null \
   && grep -q "yggdrasil-update" "$UPDATE_HELPER.new"; then
   install -m 0755 "$UPDATE_HELPER.new" "$UPDATE_HELPER"
   rm -f "$UPDATE_HELPER.new"
   for unit in yggdrasil-update.service yggdrasil-update.path; do
-    curl -fsSL -o "/etc/systemd/system/$unit" "https://raw.githubusercontent.com/$REPO/main/deploy/$unit" 2>/dev/null || \
+    curl -fsSL -o "/etc/systemd/system/$unit" "https://raw.githubusercontent.com/$REPO/$DEPLOY_REF/deploy/$unit" 2>/dev/null || \
       warn "Could not fetch $unit; in-panel updates disabled."
   done
 else

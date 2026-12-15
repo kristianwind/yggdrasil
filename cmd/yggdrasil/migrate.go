@@ -44,11 +44,16 @@ func migrateExport(args []string) error {
 
 	w := os.Stdout
 	if *out != "" {
-		f, err := os.Create(*out)
+		f, err := os.OpenFile(*out, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 		if err != nil {
 			return err
 		}
 		defer f.Close()
+		// The unencrypted bundle contains the panel key. OpenFile only sets
+		// the mode on creation, so also tighten a pre-existing output file.
+		if err := f.Chmod(0o600); err != nil {
+			return err
+		}
 		w = f
 	}
 	if err := migrate.Export(cfg, database, w); err != nil {

@@ -83,16 +83,32 @@ func runPanelRestore(args []string) error {
 	// The database is replaced wholesale, so keep what was there. An operator who
 	// restores the wrong archive at 3am has one move left, and it should not be
 	// "hope".
-	if _, err := os.Stat(cfg.Database.Path); err == nil {
+	previous, err := os.Stat(cfg.Database.Path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if previous != nil {
 		aside := cfg.Database.Path + ".before-restore"
+		if err := os.Chmod(cfg.Database.Path, 0o600); err != nil {
+			return fmt.Errorf("protect current database: %w", err)
+		}
 		if err := os.Rename(cfg.Database.Path, aside); err != nil {
 			return fmt.Errorf("could not set the current database aside: %w", err)
 		}
 		fmt.Printf("Current database kept at %s\n", aside)
 	}
-	man, err := migrate.Import(bytes.NewReader(plain), cfg.Database.Path)
+	man, err := migrate.ImportPanel(bytes.NewReader(plain), cfg.Database.Path)
 	if err != nil {
 		return fmt.Errorf("restore: %w", err)
+	}
+	// A restore run under sudo creates a private root-owned file. Keep the
+	// panel service's access without loosening the restored database mode.
+	if previous != nil && os.Geteuid() == 0 {
+		if stat, ok := previous.Sys().(*syscall.Stat_t); ok {
+			if err := os.Chown(cfg.Database.Path, int(stat.Uid), int(stat.Gid)); err != nil {
+				return fmt.Errorf("restore database ownership: %w", err)
+			}
+		}
 	}
 	fmt.Printf("Restored %s into %s\n", filepath.Base(cfg.Database.Path), cfg.Database.Path)
 

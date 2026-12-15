@@ -84,7 +84,7 @@ func Create(cfg *config.Config, db *sql.DB, passphrase string, w io.Writer) erro
 	// subtly wrong is indistinguishable from getting it right until someone
 	// restores.
 	var plain bytes.Buffer
-	if err := migrate.Export(cfg, db, &plain); err != nil {
+	if err := migrate.ExportPanel(cfg, db, &plain); err != nil {
 		return fmt.Errorf("build bundle: %w", err)
 	}
 
@@ -120,8 +120,7 @@ func Create(cfg *config.Config, db *sql.DB, passphrase string, w io.Writer) erro
 	return err
 }
 
-// Open decrypts an archive and returns the plain bundle (the same tar.gz that
-// `yggdrasil migrate export` produces), ready for migrate.Import.
+// Open decrypts an archive and returns the panel bundle for migrate.ImportPanel.
 func Open(r io.Reader, passphrase string) ([]byte, error) {
 	all, err := io.ReadAll(r)
 	if err != nil {

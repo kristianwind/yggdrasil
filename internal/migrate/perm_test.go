@@ -1,7 +1,9 @@
 package migrate
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +11,53 @@ import (
 	"github.com/kristianwind/yggdrasil/internal/config"
 	"github.com/kristianwind/yggdrasil/internal/db"
 )
+
+// Older panel backups used the full migration export. A panel-only restore
+// must leave live server files alone and ignore the old database mode.
+func TestImportPanelFromLegacyBundle(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "restored.db")
+	file := filepath.Join(dir, "server.txt")
+	wf(t, dst, 0o644)
+	wf(t, file, 0o600)
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, entry := range []struct{ name, body string }{
+		{"manifest.json", `{"version":1,"db_file":"test.db","servers":[{"id":"s1","data_dir":"` + dir + `"}]}`},
+		{"db/test.db", "snapshot"},
+		{"data/s1/server.txt", "old data"},
+	} {
+		if err := tw.WriteHeader(&tar.Header{Name: entry.name, Mode: 0o644, Size: int64(len(entry.body))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(entry.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPanel(&buf, dst); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != "x" {
+		t.Fatalf("server data changed: %q, %v", got, err)
+	}
+	if got, err := os.ReadFile(dst); err != nil || string(got) != "snapshot" {
+		t.Fatalf("database missing: %q, %v", got, err)
+	}
+	fi, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fi.Mode().Perm(); got != 0o600 {
+		t.Errorf("restored database mode = %04o, want 0600", got)
+	}
+}
 
 // A whole-panel move must carry directory modes across, not flatten them to
 // 0755. Getting this wrong locked containers that run as their own uid out of

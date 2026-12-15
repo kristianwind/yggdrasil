@@ -58,6 +58,16 @@ var now = time.Now
 // with VACUUM INTO for a consistent copy even if the panel is running, though
 // stopping it first is still recommended so no data dir is mid-write.
 func Export(cfg *config.Config, db *sql.DB, w io.Writer) error {
+	return exportBundle(cfg, db, w, true)
+}
+
+// ExportPanel keeps the server index for inspection, but never visits server
+// directories. Their contents belong to the separate per-server backups.
+func ExportPanel(cfg *config.Config, db *sql.DB, w io.Writer) error {
+	return exportBundle(cfg, db, w, false)
+}
+
+func exportBundle(cfg *config.Config, db *sql.DB, w io.Writer, includeData bool) error {
 	rows, err := db.Query("SELECT id, name, data_dir FROM servers")
 	if err != nil {
 		return fmt.Errorf("list servers: %w", err)
@@ -72,6 +82,9 @@ func Export(cfg *config.Config, db *sql.DB, w io.Writer) error {
 		servers = append(servers, s)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("list servers: %w", err)
+	}
 
 	man := Manifest{
 		Version:    bundleVersion,
@@ -108,6 +121,18 @@ func Export(cfg *config.Config, db *sql.DB, w io.Writer) error {
 		return err
 	}
 
+	if includeData {
+		if err := addServerData(tw, servers); err != nil {
+			return err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return err
+	}
+	return gz.Close()
+}
+
+func addServerData(tw *tar.Writer, servers []ServerRef) error {
 	// Each server's whole data directory. A missing dir (a server not yet
 	// installed, or one whose data was removed) is skipped, not fatal — the DB row
 	// still migrates, so its config comes across; there's simply no data to carry.
@@ -124,16 +149,9 @@ func Export(cfg *config.Config, db *sql.DB, w io.Writer) error {
 		}
 	}
 
-	if err := tw.Close(); err != nil {
-		return err
-	}
-	return gz.Close()
+	return nil
 }
 
-// Import reads a bundle from r, writes the database to dbPath and every server's
-// data directory back to its recorded path, and returns the manifest so the
-// caller can install the secret_key into the new host's config. Guards every
-// entry against path traversal.
 // Inspect reads a bundle's manifest and writes nothing.
 //
 // Restoring replaces a panel's whole database, so there has to be a way to see
@@ -165,7 +183,18 @@ func Inspect(r io.Reader) (*Manifest, error) {
 	return nil, fmt.Errorf("no manifest.json in the bundle")
 }
 
+// Import restores both the database and each server's files for a full migration.
 func Import(r io.Reader, dbPath string) (*Manifest, error) {
+	return importBundle(r, dbPath, true)
+}
+
+// ImportPanel restores only the panel database, even from older panel backups
+// that inadvertently included live server files.
+func ImportPanel(r io.Reader, dbPath string) (*Manifest, error) {
+	return importBundle(r, dbPath, false)
+}
+
+func importBundle(r io.Reader, dbPath string, includeData bool) (*Manifest, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return nil, err
@@ -207,11 +236,12 @@ func Import(r io.Reader, dbPath string) (*Manifest, error) {
 			}
 
 		case strings.HasPrefix(name, "db/"):
-			if err := writeFile(dbPath, tr, hdr.FileInfo().Mode()); err != nil {
+			// Earlier versions stored a world-readable mode in the header.
+			if err := writeFile(dbPath, tr, 0o600); err != nil {
 				return nil, err
 			}
 
-		case strings.HasPrefix(name, "data/"):
+		case includeData && strings.HasPrefix(name, "data/"):
 			if man == nil {
 				return nil, fmt.Errorf("manifest must come before data (corrupt bundle)")
 			}
@@ -259,7 +289,7 @@ func destFor(name string, roots map[string]string) (string, bool) {
 }
 
 func writeEntry(tw *tar.Writer, name string, data []byte) error {
-	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data))}); err != nil {
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(data))}); err != nil {
 		return err
 	}
 	_, err := tw.Write(data)
@@ -316,10 +346,11 @@ func writeFile(dest string, r io.Reader, mode os.FileMode) error {
 		return err
 	}
 	defer f.Close()
-	if _, err := io.Copy(f, r); err != nil {
+	// OpenFile leaves the mode of an existing file intact. Set it before
+	// writing so a previously public destination cannot expose the database.
+	if err := f.Chmod(mode.Perm()); err != nil {
 		return err
 	}
-	// OpenFile's mode is masked by umask, and it does nothing at all when the file
-	// already existed — so set it explicitly to what the archive recorded.
-	return os.Chmod(dest, mode.Perm())
+	_, err = io.Copy(f, r)
+	return err
 }

@@ -210,11 +210,15 @@ func (s *Server) buildRouter() *chi.Mux {
 	r.Use(s.demoGuard)
 
 	// Public routes
-	r.Post("/api/auth/login", s.handleLogin)
-	r.Post("/api/auth/forgot", s.handleForgotPassword)
-	r.Post("/api/auth/reset", s.handleResetPassword)
-	r.Post("/api/auth/passkey/login/begin", s.handleWALoginBegin)
-	r.Post("/api/auth/passkey/login/finish", s.handleWALoginFinish)
+	// Login can replace an existing session even before we have claims.
+	r.Group(func(r chi.Router) {
+		r.Use(checkBrowserOrigin)
+		r.Post("/api/auth/login", s.handleLogin)
+		r.Post("/api/auth/forgot", s.handleForgotPassword)
+		r.Post("/api/auth/reset", s.handleResetPassword)
+		r.Post("/api/auth/passkey/login/begin", s.handleWALoginBegin)
+		r.Post("/api/auth/passkey/login/finish", s.handleWALoginFinish)
+	})
 	r.Get("/api/version", s.handleVersion)
 	// Public status page (opt-in; 404s when the master switch is off).
 	r.Get("/api/status", s.handlePublicStatus)
@@ -737,7 +741,7 @@ func viaProxy(r *http.Request) bool {
 	return r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("X-Forwarded-Proto") != "" || r.Header.Get("X-Forwarded-Host") != ""
 }
 
-func (s *Server) authMiddleware(next http.Handler) http.Handler {
+func checkBrowserOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// CSRF defense-in-depth: reject state-changing requests whose Origin doesn't
 		// match this host. Bearer/API-token automation sends no Origin (passes); a
@@ -750,6 +754,12 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 				return
 			}
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) authMiddleware(next http.Handler) http.Handler {
+	return checkBrowserOrigin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tokenStr := extractToken(r)
 		if tokenStr == "" {
 			s.unauthorized(w, r)
@@ -823,7 +833,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		claims.Role = role
 		r = r.WithContext(withClaims(r.Context(), claims))
 		next.ServeHTTP(w, r)
-	})
+	}))
 }
 
 // unauthorized answers a failed authentication. On the MCP endpoint it also says

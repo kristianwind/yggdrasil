@@ -1,7 +1,7 @@
 <script>
   import ExposureNote from "../components/ExposureNote.svelte";
   import { onMount, onDestroy } from "svelte";
-  import { api, wsURL, getToken } from "../lib/api.js";
+  import { api, wsURL } from "../lib/api.js";
   import { livePoll } from "../lib/livePoll.js";
   import { formatTime, relativeTime } from "../lib/time.js";
   import { toast } from "../lib/toast.js";
@@ -119,27 +119,16 @@
   let downloadingLog = $state(false);
 
   async function downloadLog(kind) {
-    // A download needs the token on the URL: it's a browser navigation, not a
-    // fetch, so it can't carry the Authorization header. The access log redacts
-    // the token query parameter.
-    const tok = encodeURIComponent(getToken());
-    const base =
-      kind === "install"
-        ? `/api/servers/${id}/install/log/export?`
-        : `/api/servers/${id}/logs/export?${(logRanges.find((x) => x.id === logRange) ?? logRanges[1]).q}` +
-          `&timestamps=${logTimestamps}&`;
-    const url = `${base}token=${tok}`;
+    const install = kind === "install";
+    const path = install ? `/servers/${id}/install/log/export` : `/servers/${id}/logs/export`;
+    const range = (logRanges.find((x) => x.id === logRange) ?? logRanges[1]).q;
+    const url = install ? path : `${path}?${range}&timestamps=${logTimestamps}`;
 
     downloadingLog = true;
     try {
-      // Ask for a token line first. Navigating straight to the real URL would be
-      // fine on success, but on failure the browser leaves the panel and lands on
-      // a page of raw JSON — losing your place to tell you the server has no
-      // container. Fetching the whole log instead and turning it into a blob
-      // would handle the error, but would also pull a large log through memory,
-      // which is exactly what streaming it avoids. So: check cheaply, then hand
-      // the real URL to the browser.
-      const probe = await fetch(kind === "install" ? url : `${base}token=${tok}&tail=1`);
+      // Check for errors before handing the stream to the browser. The probe
+      // asks for one line even when the download requests the entire log.
+      const probe = await api.raw(install ? path : `${path}?tail=1`);
       if (!probe.ok) {
         let msg = probe.statusText;
         try {
@@ -151,7 +140,7 @@
         return;
       }
       // Content-Disposition names the file, and the body streams to disk.
-      window.location.assign(url);
+      window.location.assign(`/api${url}`);
       showLogExport = false;
     } catch (e) {
       toast("Could not reach the panel: " + e.message, "error");
@@ -1409,7 +1398,7 @@
     try {
       const fd = new FormData();
       for (const i of importInfo.inputs) if (importFiles[i.key]) fd.append(i.key, importFiles[i.key]);
-      const res = await fetch(`/api/servers/${id}/import-data`, { method: "POST", credentials: "include", body: fd });
+      const res = await api.raw(`/servers/${id}/import-data`, { method: "POST", body: fd });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
       showImportData = false;
       importFiles = {};
@@ -1432,7 +1421,7 @@
     exporting = true;
     exportedBytes = 0;
     try {
-      const resp = await fetch(`/api/servers/${id}/export`, { credentials: "include" });
+      const resp = await api.raw(`/servers/${id}/export`);
       if (!resp.ok) return toast("Export failed", "error");
       // Stream the bundle so a large server shows live progress instead of a
       // dead button. The tar is gzipped on the fly, so the final size is

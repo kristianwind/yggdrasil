@@ -1539,7 +1539,7 @@
     migrateExporting = true;
     migrateExportedBytes = 0;
     try {
-      const res = await fetch(`/api/panel/export?include=${include}`, { credentials: "same-origin" });
+      const res = await api.raw(`/panel/export?include=${include}`);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
       const blob = await res.blob();
       const a = document.createElement("a");

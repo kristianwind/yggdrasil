@@ -33,12 +33,11 @@ import (
 
 // demoAllowedMutations are the only state-changing requests a demo panel serves.
 //
-// Login only. Logout is deliberately refused: it revokes every session for that
-// account, so one visitor pressing Sign out would eject everyone else looking at
-// the demo. The web UI already discards the local token whether or not that call
-// succeeds, so the button still behaves correctly for the person who pressed it.
+// Logout in demo mode only clears this visitor's cookie. The account and
+// its other sessions are shared by everyone viewing the demo.
 var demoAllowedMutations = map[string]bool{
-	"/api/auth/login": true,
+	"/api/auth/login":  true,
+	"/api/auth/logout": true,
 }
 
 // demoMode reports whether this panel is a public demonstration.
@@ -69,7 +68,7 @@ func (s *Server) demoGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if demoAllowedMutations[strings.TrimSuffix(r.URL.Path, "/")] {
+		if r.Method == http.MethodPost && demoAllowedMutations[strings.TrimSuffix(r.URL.Path, "/")] {
 			next.ServeHTTP(w, r)
 			return
 		}

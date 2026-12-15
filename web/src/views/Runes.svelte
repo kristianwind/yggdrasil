@@ -87,9 +87,8 @@
     uploading = true;
     try {
       const text = await file.text();
-      const res = await fetch("/api/gameskills", {
+      const res = await api.raw("/gameskills", {
         method: "POST",
-        headers: { Authorization: `Bearer ${localStorage.getItem("ygg_token") || ""}` },
         body: text,
       });
       const data = await res.json();
@@ -110,9 +109,8 @@
     uploading = true;
     try {
       const text = await file.text();
-      const res = await fetch("/api/gameskills/import-egg", {
+      const res = await api.raw("/gameskills/import-egg", {
         method: "POST",
-        headers: { Authorization: `Bearer ${localStorage.getItem("ygg_token") || ""}` },
         body: text,
       });
       const data = await res.json();
@@ -133,9 +131,8 @@
     uploading = true;
     try {
       const text = await file.text();
-      const res = await fetch("/api/gameskills/import-xml", {
+      const res = await api.raw("/gameskills/import-xml", {
         method: "POST",
-        headers: { Authorization: `Bearer ${localStorage.getItem("ygg_token") || ""}` },
         body: text,
       });
       const data = await res.json();

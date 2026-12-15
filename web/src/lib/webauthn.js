@@ -1,7 +1,7 @@
 // Passkey (WebAuthn) helpers: bridge the base64url wire format used by the Go
 // backend and the ArrayBuffers that navigator.credentials expects.
-import { api, setToken } from "./api.js";
-import { loadUser } from "./auth.js";
+import { api } from "./api.js";
+import { finishLogin } from "./auth.js";
 
 function b64urlToBuf(s) {
   s = s.replace(/-/g, "+").replace(/_/g, "/");
@@ -79,8 +79,7 @@ export async function registerPasskey() {
   return api.post(`/auth/passkey/register/finish?${q}`, credentialToJSON(cred, "attestation"));
 }
 
-// Passwordless sign-in with a passkey. Stores the session token on success and
-// returns { token, username, role }.
+// Passwordless sign-in with a passkey.
 export async function loginWithPasskey() {
   const begin = await api.post("/auth/passkey/login/begin", {}, { allow401: true });
   const pk = begin.publicKey;
@@ -92,12 +91,7 @@ export async function loginWithPasskey() {
   const q = new URLSearchParams({ session: begin.session });
   const res = await api.post(`/auth/passkey/login/finish?${q}`, credentialToJSON(cred, "assertion"), {
     allow401: true,
+    cookieSession: true,
   });
-  if (res && res.token) {
-    setToken(res.token);
-    // Populate the reactive user store (mirrors auth.js login()), so the app
-    // switches to the logged-in view immediately — no reload needed.
-    await loadUser();
-  }
-  return res;
+  return finishLogin(res);
 }

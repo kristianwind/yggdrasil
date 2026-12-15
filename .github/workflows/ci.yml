@@ -44,6 +44,7 @@ jobs:
         with:
           # Match the release build (pinned for the stdlib security fixes).
           go-version: "1.26.x"
+          check-latest: true
 
       - name: Go build / vet / test
         run: |

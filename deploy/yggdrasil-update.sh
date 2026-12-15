@@ -52,7 +52,7 @@ case "$(uname -m)" in
   *) write_status error "unsupported architecture"; exit 3 ;;
 esac
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || { write_status error "could not stage update"; exit 4; }
 trap 'rm -rf "$TMP"' EXIT
 BASE="https://github.com/$REPO/releases/download/$TAG"
 write_status running "downloading $TAG"
@@ -70,13 +70,20 @@ if [ -z "$EXPECT" ] || [ "$EXPECT" != "$ACTUAL" ]; then
   exit 5
 fi
 
-chmod +x "$TMP/ygg"
-if ! "$TMP/ygg" --version >/dev/null 2>&1; then
-  write_status error "downloaded binary failed to run"
+if ! chmod +x "$TMP/ygg" || [ "$("$TMP/ygg" --version 2>/dev/null)" != "yggdrasil $TAG" ]; then
+  write_status error "downloaded binary failed version check"
   exit 6
 fi
 
-install -m 0755 "$TMP/ygg" "$BIN"
+# Stage on the destination filesystem. A failed install must leave the running
+# binary in place and must never be reported to the panel as a success.
+if ! staged="$(mktemp "$BIN.XXXXXX")" || ! install -m 0755 "$TMP/ygg" "$staged" || ! mv -fT "$staged" "$BIN"; then
+  [ -z "$staged" ] || rm -f "$staged"
+  write_status error "could not install $TAG"
+  exit 7
+fi
+if ! systemctl restart yggdrasil || ! systemctl is-active --quiet yggdrasil; then
+  write_status error "installed $TAG but the panel failed to restart"
+  exit 8
+fi
 write_status done "installed $TAG"
-# Separate unit from yggdrasil.service, so restarting the panel doesn't kill us.
-systemctl restart yggdrasil

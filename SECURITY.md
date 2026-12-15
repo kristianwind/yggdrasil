@@ -62,31 +62,25 @@ encrypts stored credentials — UniFi, Nginx Proxy Manager, Cloudflare and Battl
 Discord webhook, and backup-target credentials. It's the one value that protects everything else;
 the file is `chmod 640`, `root:yggdrasil`.
 
-Note that **rune variables are only encrypted when the rune marks them `secret: true`** (or names them
-via `rcon.password_var`). A variable that merely *looks* like a secret is stored in plaintext — see
-the [rune schema](docs/reference/rune-schema.md). If you write runes, flag your secrets.
+Mark every sensitive rune variable with `secret: true` in the
+[rune schema](docs/reference/rune-schema.md). The panel also protects the RCON password
+variable and names that contain common credential words such as `PASSWORD`, `TOKEN`
+and `SECRET`. It cannot infer every custom name. At startup it encrypts recognized
+credentials still stored in plaintext. Earlier database copies keep their original contents.
 
 Panel logs and config can contain all of the above. Read what you paste into an issue.
 
 ## Dependency alerts
 
-Dependabot currently reports several **high** alerts against `github.com/docker/docker`. They are
-open on purpose, and here's the reasoning so it reads as a decision rather than neglect:
+Yggdrasil uses the Docker client included in `github.com/docker/docker`. Some
+advisories against that module affect Docker Engine on the host. Check the affected
+component and the installed Engine version for each alert.
 
-- They are **daemon-side** vulnerabilities — `docker cp` races, the `PUT /containers/{id}/archive`
-  handler, AuthZ plugin bypasses. Yggdrasil ships a *client*; it does not run a Docker daemon.
-- `github.com/docker/docker` is one Go module containing both the daemon and the client, so an
-  advisory against the daemon flags every consumer of the client. `govulncheck` reports the
-  "reachable symbols" as `client.Ping`, `client.ContainerStats` and similar — generic client calls,
-  not the vulnerable code. That's the advisory's granularity, not real reachability.
-- The most serious of them has **no fixed module version** (`Fixed in: N/A`), because the fix ships
-  in Docker Engine, which is versioned separately from the Go module. There is nothing to bump.
-- We never call the archive endpoint the worst advisory concerns (`CopyToContainer`,
-  `CopyFromContainer`, `ContainerArchive` appear nowhere in this codebase).
+For example, the [Swarm overlay advisory](https://github.com/moby/moby/security/advisories/GHSA-6m9p-4h64-m6vh)
+concerns the host daemon. The panel also uses Docker's archive API to transfer files
+to and from helper containers. Keep the host Engine updated separately from the panel.
 
-**The fix for those CVEs is to keep Docker itself updated on the host** (`apt upgrade docker-ce`),
-which is where the vulnerable code actually runs. If you find a way to reach one of them *through*
-the panel, that changes the analysis — please report it.
-
-Alerts against anything else, including the Go standard library, are treated as real and fixed by
-bumping. Released binaries are built with the latest Go 1.26 patch.
+Released Linux binaries are built with the latest Go 1.26 patch, with the minimum
+version enforced in `go.mod`. The installer and in-panel updater verify the release
+binary against its published SHA-256 checksum. This detects download errors and
+mismatched assets. The release and checksum share the same source of trust.

@@ -89,6 +89,11 @@ image&rsquo;s own <code>CMD</code> is the command). Everything else is optional 
 <td>When you create a server without picking a realm, Yggdrasil puts it in a realm with this name, creating the realm if needed. Also shown in the Runes list.</td>
 </tr>
 <tr>
+<td><code>kind</code></td>
+<td>string</td>
+<td><code>game</code>, <code>app</code> or <code>database</code>. Optional: left out, it is derived — a rune with <code>query</code>, <code>rcon</code>, <code>steam</code>, <code>players</code>, <code>bans</code>, <code>anticheat</code> or <code>wipe</code> is a game; otherwise category <code>Apps</code> is an app, <code>Databases</code> a database, and any other category a game. It decides whether game-only parts of the panel (player counts, Who&rsquo;s online) concern the server, and where the rune is listed when browsing and creating. Set it when the derivation guesses wrong.</td>
+</tr>
+<tr>
 <td><code>description</code></td>
 <td>string</td>
 <td>Shown on the rune&rsquo;s card in <strong>Runes → Browse GitHub</strong>.</td>

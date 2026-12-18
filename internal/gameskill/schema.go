@@ -16,6 +16,7 @@ type Gameskill struct {
 	ID          string     `yaml:"id"          json:"id"`
 	Name        string     `yaml:"name"        json:"name"`
 	Category    string     `yaml:"category"    json:"category"`
+	Kind        string     `yaml:"kind,omitempty" json:"kind,omitempty"` // game | app | database; optional, see kind.go
 	Description string     `yaml:"description" json:"description"`
 	Author      string     `yaml:"author"      json:"author"`
 	Version     int        `yaml:"version"     json:"version"`
@@ -497,6 +498,9 @@ func validate(gs *Gameskill) error {
 	}
 	if gs.Startup.Command == "" && len(gs.Startup.Exec) == 0 && !gs.Docker.KeepEntrypoint {
 		return fmt.Errorf("gameskill.startup.command (or .exec) is required (unless docker.keep_entrypoint is set)")
+	}
+	if gs.Kind != "" && !validKinds[gs.Kind] {
+		return fmt.Errorf("gameskill.kind must be one of game, app, database (got %q)", gs.Kind)
 	}
 	if gs.Startup.StopTimeout < 0 {
 		return fmt.Errorf("gameskill.startup.stop_timeout must be >= 0")

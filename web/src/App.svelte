@@ -8,6 +8,8 @@
   import { DISCORD_INVITE } from "./lib/links.js";
   import Toasts from "./components/Toasts.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
+  import ProfileGuide from "./components/ProfileGuide.svelte";
+  import { profile, terms, visibleNav, guideRequested } from "./lib/profile.js";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import Login from "./views/Login.svelte";
   import ResetPassword from "./views/ResetPassword.svelte";
@@ -190,19 +192,37 @@
     mobileOpen = false;
   });
 
-  const nav = [
+  // Profile setup guide. Opens by itself for an admin while /auth/me says it is
+  // pending (no profile chosen, not hidden for good) — unless "Not now" was
+  // pressed in this tab — and whenever Settings asks for it.
+  let guideLater = $state(sessionStorage.getItem("ygg_profile_guide_later") === "1");
+  let showGuide = $derived(
+    !!$user && $user.role === "admin" && !build?.demo && ($guideRequested || ($user.profile_guide && !guideLater)),
+  );
+  function closeGuide() {
+    guideRequested.set(false);
+    guideLater = sessionStorage.getItem("ygg_profile_guide_later") === "1";
+  }
+
+  // `gaming` items only make sense with game servers: gone on an apps panel.
+  const navItems = [
     { path: "/", label: "Dashboard", icon: "📊" },
     { path: "/statistics", label: "Statistics", icon: "📈", admin: true },
-    { path: "/servers", label: "Servers", icon: "🖥️" },
+    { path: "/servers", label: "Servers", icon: "🖥️", term: "Servers" },
     { path: "/fleet", label: "Fleet", icon: "🛰️", admin: true },
     { path: "/runes", label: "Runes", icon: "ᚱ" },
     { path: "/schedules", label: "Schedules", icon: "⏰" },
     { path: "/domains", label: "Domains", icon: "🌐" },
-    { path: "/bans", label: "Bans", icon: "🚫", admin: true },
+    { path: "/bans", label: "Bans", icon: "🚫", admin: true, gaming: true },
     { path: "/users", label: "Users", icon: "👥", admin: true },
     { path: "/audit", label: "Audit log", icon: "📜", admin: true },
     { path: "/settings", label: "Settings", icon: "⚙️", admin: true },
   ];
+  let nav = $derived(
+    visibleNav(navItems, { role: $user?.role, profile: $profile }).map((it) =>
+      it.term ? { ...it, label: $terms[it.term], icon: $profile === "apps" ? "📦" : it.icon } : it,
+    ),
+  );
 </script>
 
 <Toasts />
@@ -227,6 +247,7 @@
   {/if}
 {:else}
   <CommandPalette />
+  {#if showGuide}<ProfileGuide onclose={closeGuide} />{/if}
   <!-- Desktop: lock to the viewport so only <main> scrolls (no stray page scroll).
        Mobile keeps min-h-screen to avoid the iOS 100vh/URL-bar cutoff. -->
   <div class="min-h-screen md:h-screen md:overflow-hidden flex">
@@ -481,6 +502,7 @@
         {:else if $route.parts[0] === "domains"}
           <Domains />
         {:else if $route.parts[0] === "bans"}
+          <!-- Hidden from the menu on an apps panel, not locked: a bookmark still works. -->
           <Bans />
         {:else if $route.parts[0] === "users"}
           <Users />

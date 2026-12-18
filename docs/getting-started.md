@@ -59,6 +59,21 @@ sudo systemctl restart yggdrasil
 While you're here, consider adding a second factor under **Settings** — Yggdrasil supports both TOTP
 apps and passkeys. See [Users and permissions](guides/users-and-permissions.md).
 
+### What the panel is for
+
+On the first sign-in a short guide asks what the panel will run:
+
+- **Apps & Web**: websites, databases, Docker apps and self-hosting. Player counts, bans, Steam
+  settings and in-game message templates are left out, and servers are called applications.
+- **Gaming**: game servers. Everything is shown, and game runes come first.
+- **Hybrid**: both. Everything is shown.
+
+The choice only shapes the menu and the dashboard. No server, rune or setting changes, and you can
+switch at any time under **Settings → System → Panel profile**. **Not now** asks again on the next
+visit; **Don't show again** hides the guide for good, and the same Settings section can always open
+it again. Whatever the profile, each server only shows what its rune supports, so a WordPress site
+never shows a player count.
+
 ## The layout
 
 Ten things in the sidebar, five of them admin-only:

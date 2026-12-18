@@ -6,6 +6,7 @@
   import { navigate, route } from "../lib/router.js";
   import { get } from "svelte/store";
   import { user } from "../lib/auth.js";
+  import { profile, terms, groupByKind } from "../lib/profile.js";
   import { confirmDialog } from "../lib/dialog.js";
   import VarForm from "../components/VarForm.svelte";
   import MiniSpark from "../components/MiniSpark.svelte";
@@ -484,6 +485,9 @@
     return gameskills.filter((g) => g.creatable);
   }
   let availableSkills = $derived(runesForRealm(form.realm_id));
+  // The picker lists the panel's own kind first (apps before games on an apps
+  // panel), and preselects from it. Nothing is left out.
+  let skillGroups = $derived(groupByKind(availableSkills, $profile));
 
   function openCreate(preselectId) {
     if (!$user?.can_create) return toast("You don't have permission to create servers", "warn");
@@ -495,7 +499,9 @@
     // preselectId is a rune id when opened from a "Create server" button; when the
     // handler is wired straight to onclick it's a click Event — ignore non-strings.
     selectedSkill =
-      typeof preselectId === "string" && skills.some((g) => g.id === preselectId) ? preselectId : skills[0].id;
+      typeof preselectId === "string" && skills.some((g) => g.id === preselectId)
+        ? preselectId
+        : groupByKind(skills, $profile)[0].runes[0].id;
     // Open the modal synchronously (in the click frame) so Svelte flushes it, THEN
     // load the rune's variables — fetching first and setting showCreate after the
     // await left the modal stuck closed. VarForm fills in once skillDetail loads.
@@ -663,7 +669,7 @@
 </script>
 
 <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
-  <h1 class="text-2xl font-semibold">Servers</h1>
+  <h1 class="text-2xl font-semibold">{$terms.Servers}</h1>
   <div class="flex flex-wrap items-center gap-2">
     {#if servers.length > 0}
       <!-- The view toggle is desktop-only; phones are always the card grid. -->
@@ -704,8 +710,8 @@
     {/if}
     {#if $user?.can_create}
       <button class="btn-primary" onclick={openCreate} disabled={gameskills.length === 0}
-        title={gameskills.length === 0 ? "Add a rune first (Runes → Browse GitHub) before creating a server." : "Create a new game server from one of your runes."}>
-        + New server
+        title={gameskills.length === 0 ? `Add a rune first (Runes → Browse GitHub) before creating ${$terms.server === "server" ? "a server" : "an application"}.` : `Create a new ${$terms.server} from one of your runes.`}>
+        + {$terms.newServer}
       </button>
     {/if}
     {#if $user?.role === "admin"}
@@ -906,7 +912,7 @@
   <div class="text-muted">Loading…</div>
 {:else if servers.length === 0}
   <div class="card p-8 text-center text-muted">
-    No servers yet. Click <b>New server</b> to deploy one from a Rune.
+    No {$terms.servers} yet. Click <b>{$terms.newServer}</b> to deploy one from a Rune.
   </div>
 {:else}
   {#each groups as grp}
@@ -1105,7 +1111,7 @@
   <div class="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4">
     <div class="card w-full max-w-lg max-h-[90vh] overflow-auto p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold">New server</h2>
+        <h2 class="text-lg font-semibold">{$terms.newServer}</h2>
         <button class="btn-ghost px-2 py-1" aria-label="Close" onclick={() => (showCreate = false)}>✕</button>
       </div>
 
@@ -1120,22 +1126,30 @@
       {/if}
 
       <div>
-        <label class="label" for="skill">Rune (game)</label>
+        <label class="label" for="skill">Rune</label>
         <select
           id="skill"
           class="input"
           bind:value={selectedSkill}
           onchange={loadSkill}
         >
-          {#each availableSkills as g}
-            <option value={g.id}>{g.name}</option>
-          {/each}
+          {#if skillGroups.length > 1}
+            {#each skillGroups as grp}
+              <optgroup label={grp.label}>
+                {#each grp.runes as g}<option value={g.id}>{g.name}</option>{/each}
+              </optgroup>
+            {/each}
+          {:else}
+            {#each availableSkills as g}
+              <option value={g.id}>{g.name}</option>
+            {/each}
+          {/if}
         </select>
       </div>
 
       <div>
-        <label class="label" for="name">Server name</label>
-        <input id="name" class="input" bind:value={form.name} placeholder="My Server" />
+        <label class="label" for="name">{$terms.Server} name</label>
+        <input id="name" class="input" bind:value={form.name} placeholder={$profile === "apps" ? "My App" : "My Server"} />
       </div>
 
       {#if skillDetail}

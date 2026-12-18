@@ -43,7 +43,7 @@ func (s *Server) handleListGameskills(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := s.db.QueryContext(r.Context(),
-		"SELECT id, name, category, version, builtin FROM gameskills ORDER BY name")
+		"SELECT id, name, category, version, builtin, yaml_blob FROM gameskills ORDER BY name")
 	if err != nil {
 		jsonError(w, "db error", http.StatusInternalServerError)
 		return
@@ -54,6 +54,7 @@ func (s *Server) handleListGameskills(w http.ResponseWriter, r *http.Request) {
 		ID        string `json:"id"`
 		Name      string `json:"name"`
 		Category  string `json:"category"`
+		Kind      string `json:"kind"` // game | app | database (gameskill.EffectiveKind)
 		Version   int    `json:"version"`
 		Builtin   bool   `json:"builtin"`
 		Creatable bool   `json:"creatable"` // caller may create a server of this rune type
@@ -62,8 +63,15 @@ func (s *Server) handleListGameskills(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var it item
 		var builtin int
-		if err := rows.Scan(&it.ID, &it.Name, &it.Category, &it.Version, &builtin); err != nil {
+		var blob string
+		if err := rows.Scan(&it.ID, &it.Name, &it.Category, &it.Version, &builtin, &blob); err != nil {
 			continue
+		}
+		// Parsing touches no database, so it is safe with the cursor open.
+		if gs, err := gameskill.Parse([]byte(blob)); err == nil {
+			it.Kind = gs.EffectiveKind()
+		} else {
+			it.Kind = gameskill.KindApp
 		}
 		it.Builtin = builtin == 1
 		// Creatable if: admin, a realm-scoped create grant (any rune in some realm —

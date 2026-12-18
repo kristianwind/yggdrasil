@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -22,6 +23,7 @@ import (
 // handler that calls it and ignores the answer would satisfy that just as well.
 func seedTwoServers(t *testing.T, s *Server) (mine, theirs string) {
 	t.Helper()
+	seedRune(t, s, "minecraft-java", "../../builtin-runes/minecraft-java.yaml")
 	mine, theirs = uuid.New().String(), uuid.New().String()
 	for id, name := range map[string]string{mine: "mine-server", theirs: "their-server"} {
 		if _, err := s.db.Exec(
@@ -31,6 +33,22 @@ func seedTwoServers(t *testing.T, s *Server) (mine, theirs string) {
 		}
 	}
 	return mine, theirs
+}
+
+// seedRune installs a rune from a YAML file in the repo. The roster only asks
+// servers whose rune has a player query, so a server with no rune row behind it
+// is (rightly) not in it.
+func seedRune(t *testing.T, s *Server, id, path string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	if _, err := s.db.Exec(
+		`INSERT OR REPLACE INTO gameskills (id, name, category, version, yaml_blob) VALUES (?,?,?,?,?)`,
+		id, id, "", 1, string(data)); err != nil {
+		t.Fatalf("seed rune %s: %v", id, err)
+	}
 }
 
 func delegateOn(t *testing.T, s *Server, serverID string) *auth.Claims {

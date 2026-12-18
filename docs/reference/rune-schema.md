@@ -29,6 +29,7 @@ image's own `CMD` is the command). Everything else is optional and adds a panel 
 | `id` | string | **Required.** The rune's primary key. Re-uploading the same `id` replaces the rune. You cannot overwrite a built-in rune — pick a different `id`. |
 | `name` | string | **Required.** Display name in the Runes list. |
 | `category` | string | When you create a server without picking a realm, Yggdrasil puts it in a realm with this name, creating the realm if needed. Also shown in the Runes list. |
+| `kind` | string | `game`, `app` or `database`. Optional: left out, it is derived — a rune with `query`, `rcon`, `steam`, `players`, `bans`, `anticheat` or `wipe` is a game; otherwise category `Apps` is an app, `Databases` a database, and any other category a game. It decides whether game-only parts of the panel (player counts, Who's online) concern the server, and where the rune is listed when browsing and creating. Set it when the derivation guesses wrong. |
 | `description` | string | Shown on the rune's card in **Runes → Browse GitHub**. |
 | `version` | int | Shown as `v<n>` in the Runes list. Bump it when you change the file. |
 | `docker` | map | **Required.** The image and how the container is built. |

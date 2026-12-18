@@ -5,6 +5,7 @@
   import { confirmDialog, promptDialog } from "../lib/dialog.js";
   import { navigate } from "../lib/router.js";
   import { user } from "../lib/auth.js";
+  import { profile, defaultKindFilter, matchesKindFilter } from "../lib/profile.js";
 
   // Jump straight into the create-server flow with this rune pre-selected.
   const createServer = (r) => navigate("/servers?new=" + r.id);
@@ -255,8 +256,12 @@
   let savingRepo = $state(false);
   let ghToken = $state(""); // optional token for THIS repo; never read back from the server
   let ghFilter = $state("");
+  // Starts on the panel's own kind; one click shows the rest. Runes from an older
+  // panel carry no kind and are always shown.
+  let ghKind = $state(defaultKindFilter($profile));
   let ghFiltered = $derived(
     ((ghData && ghData.runes) || []).filter((r) => {
+      if (r.kind && !matchesKindFilter(r.kind, ghKind)) return false;
       const q = ghFilter.trim().toLowerCase();
       if (!q) return true;
       return `${r.name || r.filename} ${r.category || ""} ${r.id || ""} ${r.description || ""}`
@@ -638,9 +643,22 @@
       {:else if !ghData.runes.length}
         <div class="text-muted text-sm">No <span class="font-mono">.yaml</span> runes found in that folder.</div>
       {:else}
-        <input class="input" placeholder="Filter {ghData.runes.length} runes…" bind:value={ghFilter} />
+        <div class="flex flex-wrap items-center gap-2">
+          <input class="input flex-1 min-w-48" placeholder="Filter {ghData.runes.length} runes…" bind:value={ghFilter} />
+          <div class="inline-flex rounded-md border border-border overflow-hidden text-sm" role="group" aria-label="Rune kind">
+            {#each [["all", "All"], ["games", "Games"], ["apps", "Apps & databases"]] as [k, lbl], i}
+              <button
+                class="px-2.5 py-1.5 {i ? 'border-l border-border' : ''} {ghKind === k ? 'bg-panel2 text-text' : 'text-muted hover:bg-panel2/50'}"
+                aria-pressed={ghKind === k}
+                onclick={() => (ghKind = k)}>{lbl}</button>
+            {/each}
+          </div>
+        </div>
         {#if !ghFiltered.length}
-          <div class="text-muted text-sm">No runes match “{ghFilter}”.</div>
+          <div class="text-muted text-sm">
+            No runes match{ghFilter ? ` “${ghFilter}”` : ""}{ghKind !== "all" ? " here" : ""}.
+            {#if ghKind !== "all"}<button class="underline hover:text-text" onclick={() => (ghKind = "all")}>Show all kinds</button>{/if}
+          </div>
         {/if}
         <div class="card divide-y divide-border">
           {#each ghFiltered as r}

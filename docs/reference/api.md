@@ -307,7 +307,7 @@ create-server form needs it; everything that changes the catalogue is admin-only
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/gameskills` | Session | List runes, each flagged with whether the caller can create servers from it |
+| `GET` | `/api/gameskills` | Session | List runes, each flagged with whether the caller can create servers from it, and with its `kind` (`game`, `app` or `database`) |
 | `GET` | `/api/gameskills/{id}` | Session | The parsed rune definition |
 | `POST` | `/api/gameskills` | Admin | Upload a rune YAML (body capped at 512 KB) |
 | `POST` | `/api/gameskills/import-egg` | Admin | Convert a Pterodactyl egg JSON into a rune |
@@ -394,8 +394,8 @@ server's history — which is why that one is admin-gated and the others return 
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/fleet/summary` | Any signed-in user | How many servers are up, total players online, and the CPU/RAM the containers are using. Figures come from each running server's most recent sample within the last 15 minutes, so stopped servers drop out |
-| `GET` | `/api/fleet/players` | Any signed-in user | Who is online right now across running servers — queried live and in parallel, with player names where the protocol exposes them (A2S/DayZ) and a count otherwise (Minecraft/Bedrock) |
+| `GET` | `/api/fleet/summary` | Any signed-in user | How many servers are up, how many of them are games (`game_servers`), total players online, how many running servers have a health check and how many of those are not answering (`health_checked`, `health_down`), and the CPU/RAM the containers are using. Figures come from each running server's most recent sample within the last 15 minutes, so stopped servers drop out |
+| `GET` | `/api/fleet/players` | Any signed-in user | Who is online right now across running game servers (servers whose rune has no player query are left out) — queried live and in parallel, with player names where the protocol exposes them (A2S/DayZ) and a count otherwise (Minecraft/Bedrock) |
 | `GET` | `/api/fleet/metrics` | Any signed-in user | A compact recent CPU series per server (last ~3h, capped) for the inline sparklines on the server list — one round-trip instead of one request per row |
 | `GET` | `/api/fleet/activity` | Admin | One merged timeline of everything the panel recorded about itself across every server. Deliberately includes detections the alert policy handled quietly: without them, a detector that silently stopped working and a genuinely quiet fleet look identical |
 
@@ -725,6 +725,8 @@ The public status board caches for 15 seconds and is served with `Cache-Control:
 | `GET` | `/api/host/browse` | Admin | List a host directory (`?path=`), read-only and jailed to the paths a bind mount may use. Symlinks are resolved first, so a link cannot smuggle a denied location past the check |
 | `GET` | `/api/settings/analytics` | Admin | The operator's own `<head>` snippet, and the origins it caused to be allowed. Empty on an install that has never set one — the panel ships no analytics of its own |
 | `PUT` | `/api/settings/analytics` | Admin | Store or clear it. The panel derives the origins from the tag's `src`/`href` attributes and widens `script-src`, `connect-src` and `img-src` by **exactly those** — a strict CSP would otherwise block a third-party tag before it loaded. Inline `<script>` code is refused: allowing it means `'unsafe-inline'` on every page forever. Max 4 KB. Audited as `settings.analytics`, recording the origins rather than the markup |
+| `GET` | `/api/settings/panel-profile` | Admin | The panel profile (`apps`, `gaming` or `hybrid`; unset reads as `hybrid`), whether one was chosen, whether the setup guide is pending or hidden for good, the servers counted by rune kind, and a suggested profile from those counts. The effective profile also rides on `/api/auth/me` as `panel_profile`, with `profile_guide` true for an admin while the guide is pending |
+| `PUT` | `/api/settings/panel-profile` | Admin | Set `profile` and/or `guide_dismissed`. Choosing a profile closes the guide. UI only — no server, rune or setting changes, and the API answers the same on every profile |
 | `GET` | `/api/settings/confirm-actions` | Admin | Whether the UI asks before a stop or a restart. Unset reads as **on**, so existing installs get the prompt without visiting Settings |
 | `PUT` | `/api/settings/confirm-actions` | Admin | Turn that confirmation off or on. A UI preference only — what a user is allowed to stop is decided by RBAC, not by this |
 | `GET` | `/api/settings/email` | Admin | The SMTP config. Reports only whether a password is stored, never the value |

@@ -7,6 +7,7 @@
   import { confirmDialog, promptDialog } from "../lib/dialog.js";
   import { registerPasskey, passkeysSupported } from "../lib/webauthn.js";
   import { loadUser } from "../lib/auth.js";
+  import { PROFILES, profile, showGaming, guideRequested } from "../lib/profile.js";
   import RealmManager from "../components/RealmManager.svelte";
   import SectionNav from "../components/SectionNav.svelte";
 
@@ -1059,6 +1060,34 @@
     }
   }
 
+  // Panel profile. Chosen here or in the setup guide; the effective value rides
+  // on /auth/me, so loadUser() after a change moves the whole UI at once.
+  let panelProfile = $state(null); // GET /settings/panel-profile
+  let savingProfile = $state(false);
+  async function loadPanelProfile() {
+    try {
+      panelProfile = await api.get("/settings/panel-profile");
+    } catch {
+      /* non-fatal */
+    }
+  }
+  async function savePanelProfile(body, msg) {
+    savingProfile = true;
+    try {
+      panelProfile = await api.put("/settings/panel-profile", body);
+      await loadUser();
+      if (msg) toast(msg, "success");
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      savingProfile = false;
+    }
+  }
+  // Reload when the guide closes, so a choice made there shows here too.
+  $effect(() => {
+    if (!$guideRequested) loadPanelProfile();
+  });
+
   let confirmActions = $state({ enabled: true });
   let savingConfirmActions = $state(false);
   async function loadConfirmActions() {
@@ -1823,8 +1852,53 @@
   <div class="flex-1 min-w-0" bind:this={settingsContent}>
 
 <div data-tab="system" class:hidden={tab !== "system"}>
+<!-- Panel profile -->
+<h2 class="text-xl font-semibold mb-2">Panel profile</h2>
+<p class="text-muted mb-3 text-sm">
+  What this panel runs. It decides what the menu and dashboard show — an Apps &amp; Web panel has no
+  player counts, bans or Steam settings — and nothing else: servers, runes and settings stay as they are.
+  Each server still shows only what its own rune supports.
+</p>
+<div class="card p-4 mb-10 max-w-3xl space-y-3">
+  <div class="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Panel profile">
+    {#each PROFILES as p}
+      <button
+        type="button"
+        role="radio"
+        aria-checked={$profile === p.id}
+        disabled={savingProfile}
+        class="text-left rounded-lg border p-3 transition-colors {$profile === p.id
+          ? 'border-accent bg-accent/10'
+          : 'border-border hover:bg-panel2/60'}"
+        onclick={() => $profile !== p.id && savePanelProfile({ profile: p.id }, `Panel profile: ${p.label}`)}
+      >
+        <div class="font-medium"><span aria-hidden="true">{p.icon}</span> {p.label}</div>
+        <div class="text-xs text-muted mt-0.5">{p.blurb}</div>
+      </button>
+    {/each}
+  </div>
+  {#if panelProfile && !panelProfile.chosen}
+    <p class="text-xs text-muted">
+      No profile chosen yet, so everything is shown (the same as Hybrid){panelProfile.suggested
+        ? ` — the guide suggests ${PROFILES.find((x) => x.id === panelProfile.suggested)?.label}`
+        : ""}.
+    </p>
+  {/if}
+  <div class="flex flex-wrap items-center gap-2 pt-1">
+    <button class="btn-ghost" onclick={() => guideRequested.set(true)}>Open the setup guide</button>
+    {#if panelProfile?.guide_dismissed}
+      <span class="text-xs text-muted">The guide is hidden for good and only opens from here.</span>
+      {#if !panelProfile.chosen}
+        <button class="btn-ghost text-xs" disabled={savingProfile}
+          onclick={() => savePanelProfile({ guide_dismissed: false }, "The guide will open by itself until a profile is chosen")}
+          title="Let the guide open by itself again on the next visit, until a profile is chosen.">Let it open by itself again</button>
+      {/if}
+    {/if}
+  </div>
+</div>
+
 <!-- Panel name -->
-<h2 class="text-xl font-semibold mb-2">Panel name</h2>
+<h2 class="text-xl font-semibold mb-2 mt-10">Panel name</h2>
 <p class="text-muted mb-3 text-sm">
   A friendly name for this panel, shown in the sidebar and the browser tab — handy when you run
   several panels. Leave blank for the default "Yggdrasil Panel".
@@ -3139,6 +3213,8 @@
   {/if}
 </div>
 
+<!-- Steam: game servers only, so not on an apps panel (Settings → Panel profile). -->
+{#if $showGaming}
 <!-- Steam authorization -->
 <h2 class="text-xl font-semibold mb-2">Steam account</h2>
 <p class="text-muted mb-4 text-sm">
@@ -3216,6 +3292,7 @@
     {/if}
   </div>
 </div>
+{/if}
 
 <h2 class="text-xl font-semibold mb-2">GitHub token</h2>
 <p class="text-muted mb-4 text-sm">
@@ -3614,7 +3691,8 @@
   {/each}
 </div>
 
-<!-- Message templates -->
+<!-- Message templates: in-game, so not on an apps panel. -->
+{#if $showGaming}
 <div class="flex items-center justify-between mt-10 mb-2">
   <h2 class="text-xl font-semibold">In-game message templates</h2>
   <button class="btn-primary" onclick={() => (editing = { name: "", body: "" })}>+ New template</button>
@@ -3639,6 +3717,7 @@
     </div>
   {/each}
 </div>
+{/if}
 
 {#if editing}
   <div class="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4">

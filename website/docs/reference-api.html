@@ -546,7 +546,7 @@ create-server form needs it; everything that changes the catalogue is admin-only
 <td><code>GET</code></td>
 <td><code>/api/gameskills</code></td>
 <td>Session</td>
-<td>List runes, each flagged with whether the caller can create servers from it</td>
+<td>List runes, each flagged with whether the caller can create servers from it, and with its <code>kind</code> (<code>game</code>, <code>app</code> or <code>database</code>)</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -931,13 +931,13 @@ server&rsquo;s history — which is why that one is admin-gated and the others r
 <td><code>GET</code></td>
 <td><code>/api/fleet/summary</code></td>
 <td>Any signed-in user</td>
-<td>How many servers are up, total players online, and the CPU/RAM the containers are using. Figures come from each running server&rsquo;s most recent sample within the last 15 minutes, so stopped servers drop out</td>
+<td>How many servers are up, how many of them are games (<code>game_servers</code>), total players online, how many running servers have a health check and how many of those are not answering (<code>health_checked</code>, <code>health_down</code>), and the CPU/RAM the containers are using. Figures come from each running server&rsquo;s most recent sample within the last 15 minutes, so stopped servers drop out</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/fleet/players</code></td>
 <td>Any signed-in user</td>
-<td>Who is online right now across running servers — queried live and in parallel, with player names where the protocol exposes them (A2S/DayZ) and a count otherwise (Minecraft/Bedrock)</td>
+<td>Who is online right now across running game servers (servers whose rune has no player query are left out) — queried live and in parallel, with player names where the protocol exposes them (A2S/DayZ) and a count otherwise (Minecraft/Bedrock)</td>
 </tr>
 <tr>
 <td><code>GET</code></td>
@@ -2331,6 +2331,18 @@ shows players; writing it is admin-only.</p>
 <td><code>/api/settings/analytics</code></td>
 <td>Admin</td>
 <td>Store or clear it. The panel derives the origins from the tag&rsquo;s <code>src</code>/<code>href</code> attributes and widens <code>script-src</code>, <code>connect-src</code> and <code>img-src</code> by <strong>exactly those</strong> — a strict CSP would otherwise block a third-party tag before it loaded. Inline <code>&lt;script&gt;</code> code is refused: allowing it means <code>'unsafe-inline'</code> on every page forever. Max 4 KB. Audited as <code>settings.analytics</code>, recording the origins rather than the markup</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/settings/panel-profile</code></td>
+<td>Admin</td>
+<td>The panel profile (<code>apps</code>, <code>gaming</code> or <code>hybrid</code>; unset reads as <code>hybrid</code>), whether one was chosen, whether the setup guide is pending or hidden for good, the servers counted by rune kind, and a suggested profile from those counts. The effective profile also rides on <code>/api/auth/me</code> as <code>panel_profile</code>, with <code>profile_guide</code> true for an admin while the guide is pending</td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td><code>/api/settings/panel-profile</code></td>
+<td>Admin</td>
+<td>Set <code>profile</code> and/or <code>guide_dismissed</code>. Choosing a profile closes the guide. UI only — no server, rune or setting changes, and the API answers the same on every profile</td>
 </tr>
 <tr>
 <td><code>GET</code></td>

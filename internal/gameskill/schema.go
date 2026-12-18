@@ -5,6 +5,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -235,6 +236,16 @@ type Variable struct {
 	// masked one is still validated on save.
 	Pattern string `yaml:"pattern" json:"pattern,omitempty"`
 	Hint    string `yaml:"hint"    json:"hint,omitempty"`
+
+	// Labels gives an option a readable name in the form: option value → text.
+	// An option without one shows its value.
+	//
+	// Options on a STRING variable are suggestions, not a limit: the form offers
+	// them in a list with "Custom…" for anything else. That is for a value with
+	// a few well-known answers and an open tail — DayZ's mission is one of the
+	// shipped maps or any modded mission folder, and a select would lock out the
+	// latter.
+	Labels map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
 }
 
 type Install struct {
@@ -516,6 +527,11 @@ func validate(gs *Gameskill) error {
 		}
 		if v.Type == "select" && len(v.Options) == 0 {
 			return fmt.Errorf("variable %q is type select but has no options", v.Key)
+		}
+		for opt := range v.Labels {
+			if !slices.Contains(v.Options, opt) {
+				return fmt.Errorf("variable %q has a label for %q, which is not one of its options", v.Key, opt)
+			}
 		}
 		// Reject a bad pattern at parse time. A rune that cannot compile its own
 		// validator would otherwise silently validate nothing, which is worse

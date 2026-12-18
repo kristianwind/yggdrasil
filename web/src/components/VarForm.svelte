@@ -27,6 +27,23 @@
   // measures it itself; the old fixed 20 failed that check every time. So read the
   // minimum back out of the variable's own `pattern` when it states one, and never
   // go below 32 — a rune secret is pasted, not typed, so length costs nothing.
+  const optLabel = (v, opt) => v.labels?.[opt] || opt;
+
+  // A string variable with options offers them as a list, plus "Custom…" for
+  // anything else (see Labels in schema.go). Custom is open while the value is
+  // not one of the options, or after the admin picks it.
+  const CUSTOM = "__ygg_custom__";
+  let customOpen = $state({});
+  const isCustom = (v) => customOpen[v.key] || !(v.options || []).includes(values[v.key] ?? "");
+  const pick = (v, choice) => {
+    if (choice === CUSTOM) {
+      customOpen[v.key] = true;
+    } else {
+      customOpen[v.key] = false;
+      values[v.key] = choice;
+    }
+  };
+
   const genLength = (v) => {
     const m = /\{(\d+),/.exec(v.pattern || "");
     return Math.max(32, m ? Number(m[1]) : 0);
@@ -44,9 +61,21 @@
       {#if v.type === "select"}
         <select id={`var-${v.key}`} class="input" bind:value={values[v.key]}>
           {#each v.options as opt}
-            <option value={opt}>{opt}</option>
+            <option value={opt}>{optLabel(v, opt)}</option>
           {/each}
         </select>
+      {:else if v.options?.length && (v.type === "string" || !v.type) && !isSecret(v)}
+        <select id={`var-${v.key}`} class="input" value={isCustom(v) ? CUSTOM : values[v.key]}
+          onchange={(e) => pick(v, e.currentTarget.value)}>
+          {#each v.options as opt}
+            <option value={opt}>{optLabel(v, opt)}</option>
+          {/each}
+          <option value={CUSTOM}>Custom…</option>
+        </select>
+        {#if isCustom(v)}
+          <input id={`var-${v.key}-custom`} class="input mt-2" bind:value={values[v.key]}
+            aria-label={`${v.name || v.key} (custom)`} />
+        {/if}
       {:else if v.type === "bool"}
         <label class="inline-flex items-center gap-2 text-sm">
           <input type="checkbox" bind:checked={values[v.key]} class="accent-accent2 w-4 h-4" />

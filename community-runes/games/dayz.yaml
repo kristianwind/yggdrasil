@@ -4,7 +4,7 @@ gameskill:
   category: "DayZ"
   description: "DayZ dedicated server (SteamCMD; requires a Steam account that owns DayZ)"
   author: "yggdrasil-core"
-  version: 4
+  version: 5
   icon: "dayz"
 
   # CAVEAT: The DayZ Linux dedicated server is supported via SteamCMD (app 223350)
@@ -49,9 +49,20 @@ gameskill:
       required: true
       secret: true
       default: ""
+    # The map is the mission folder under mpmissions/. The four official maps
+    # ship with the server files; Livonia, Sakhal and Nasdara are DLC that the
+    # PLAYERS must own to join. "Custom…" in the form takes any other folder
+    # (a modded map, or a copy of a mission you have edited). Changing map starts
+    # a fresh world: the old one stays in its own mission folder.
     - key: MISSION
-      name: "Mission / map (chernarusplus = Chernarus, enoch = Livonia, or a custom modded mission)"
+      name: "Map (mission)"
       type: string
+      options: [dayzOffline.chernarusplus, dayzOffline.enoch, dayzOffline.sakhal, dayzOffline.nasdara]
+      labels:
+        dayzOffline.chernarusplus: "Chernarus"
+        dayzOffline.enoch: "Livonia (DLC)"
+        dayzOffline.sakhal: "Sakhal (Frostline DLC)"
+        dayzOffline.nasdara: "Nasdara (Badlands DLC)"
       default: "dayzOffline.chernarusplus"
     - key: MODS
       name: "Workshop mods — semicolon-separated IDs, in load order (press Update/Reinstall after changing to download them)"
@@ -170,6 +181,16 @@ gameskill:
         MODARG="${MODARG:+$MODARG;}@$MOD_ID"
       done
       [ -n "$MODARG" ] && MODARG="-mod=$MODARG"
+      # Name a missing map here: DayZServer itself only stops with a terse
+      # mission error. Checks the template serverDZ.cfg actually uses (it may be
+      # edited by hand), not MISSION. The official maps arrive with the server
+      # files, so an install that predates a map needs Update/Reinstall.
+      MAP=$(sed -n 's/^[[:space:]]*template[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' serverDZ.cfg 2>/dev/null | head -1)
+      if [ -n "$MAP" ] && [ ! -d "mpmissions/$MAP" ]; then
+        echo "ERROR: map \"$MAP\" (serverDZ.cfg template) is not in mpmissions/. Press Update/Reinstall to fetch the current server files, or upload the mission folder there."
+        echo "Maps on this server:"; ls mpmissions 2>/dev/null || echo "(no mpmissions folder)"
+        exit 1
+      fi
       if [ ! -f ./DayZServer ]; then
         echo "DayZServer not found in /data — the install may not have completed. Re-run Install."
         echo "Contents of /data:"; ls -la /data | head -40

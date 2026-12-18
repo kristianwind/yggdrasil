@@ -254,6 +254,7 @@ func fetchGiteaRunes(ctx context.Context, host, repo, path, ref, token string) (
 				return
 			}
 			g.ID, g.Name, g.Category, g.Description, g.Version = gs.ID, gs.Name, gs.Category, gs.Description, gs.Version
+			g.Kind = gs.EffectiveKind()
 		}(&candidates[i])
 	}
 	wg.Wait()

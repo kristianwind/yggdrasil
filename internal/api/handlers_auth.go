@@ -297,7 +297,11 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		// because a delegate with server.control has to be asked too and cannot
 		// read admin settings.
 		"confirm_actions": s.confirmActionsEnabled(r.Context()),
-		"can_create":      createGlobal || len(createRealms) > 0 || len(createGameskills) > 0,
+		// Panel-wide too: what the panel is for shapes everyone's UI, and only an
+		// admin can be asked to choose it.
+		"panel_profile": s.panelProfile(r.Context()),
+		"profile_guide": claims.Role == "admin" && s.profileGuidePending(r.Context()),
+		"can_create":    createGlobal || len(createRealms) > 0 || len(createGameskills) > 0,
 		"create": map[string]interface{}{
 			"global":     createGlobal,
 			"realms":     createRealms,

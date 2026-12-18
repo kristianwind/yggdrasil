@@ -71,6 +71,7 @@ type ghRune struct {
 	ID          string `json:"id,omitempty"`
 	Name        string `json:"name,omitempty"`
 	Category    string `json:"category,omitempty"`
+	Kind        string `json:"kind,omitempty"` // game | app | database
 	Description string `json:"description,omitempty"`
 	Version     int    `json:"version,omitempty"` // the repo copy's version
 	Installed   bool   `json:"installed"`
@@ -418,6 +419,7 @@ func fetchGithubRunes(ctx context.Context, repo, path, ref, token string) ([]ghR
 				return
 			}
 			g.ID, g.Name, g.Category, g.Description, g.Version = gs.ID, gs.Name, gs.Category, gs.Description, gs.Version
+			g.Kind = gs.EffectiveKind()
 		}(&candidates[i])
 	}
 	wg.Wait()

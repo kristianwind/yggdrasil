@@ -6,6 +6,7 @@
   import { navigate } from "../lib/router.js";
   import { toast } from "../lib/toast.js";
   import Sparkline from "../components/Sparkline.svelte";
+  import { profile, showGaming, terms } from "../lib/profile.js";
 
   let info = $state(null);
   let fleet = $state(null); // aggregate across game servers: running, players, container CPU/RAM
@@ -20,7 +21,9 @@
       whosOnline = [];
     }
   }
+  // An apps panel has nobody to ask: no roster, no live queries every 20 s.
   onMount(() => {
+    if (!$showGaming) return;
     loadWhosOnline();
     whoTimer = setInterval(loadWhosOnline, 20000);
   });
@@ -417,10 +420,17 @@
     { id: "opsdigest", label: "Kvasir · Ops digest", icon: "🧠" },
     { id: "askkvasir", label: "Ask Kvasir", icon: "💬" },
     { id: "whosonline", label: "Who's online", icon: "👥" },
-    { id: "recent", label: "Recent servers", icon: "🕘" },
+    { id: "recent", label: "Recent servers", icon: "🕘" }, // label follows the profile, see moduleLabel
     { id: "activity", label: "Activity", icon: "📜" },
   ];
+  // On an apps panel there is no "Who's online": it is left out of the layout
+  // editor too, rather than offered as a section that can never appear.
+  const GAMING_MODULES = new Set(["whosonline"]);
+  let moduleOrder = $derived(modLayout.order.filter((id) => $showGaming || !GAMING_MODULES.has(id)));
   const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.id, m]));
+  function moduleLabel(id) {
+    return id === "recent" ? `Recent ${$terms.servers}` : MODULE_LABEL[id].label;
+  }
   const DEFAULT_ORDER = MODULES.map((m) => m.id);
   const MODULES_KEY = "ygg_dash_modules";
   function loadModLayout() {
@@ -487,11 +497,11 @@
 
   let cards = $derived.by(() => {
     if (!info) {
-      return [stat("Servers", servers.length, `${servers.filter((s) => s.status === "running").length} running`)];
+      return [stat($terms.Servers, servers.length, `${servers.filter((s) => s.status === "running").length} running`)];
     }
     const c = [
-      stat("Servers", info.servers, `${info.servers_running} running`, "#/servers"),
-      stat("Runes", info.gameskills, "game definitions", "#/runes"),
+      stat($terms.Servers, info.servers, `${info.servers_running} running`, "#/servers"),
+      stat("Runes", info.gameskills, $profile === "apps" ? "app definitions" : $profile === "gaming" ? "game definitions" : "definitions", "#/runes"),
       stat("Docker", info.docker_ok ? "OK" : "Down", info.arch),
     ];
     // Host CPU/RAM are Linux-only; the API sends cpu_percent = -1 and
@@ -543,7 +553,8 @@
       </div>
     </div>
     <div class="divide-y divide-border">
-      {#each modLayout.order as id, i (id)}
+      {#each moduleOrder as id (id)}
+        {@const i = modLayout.order.indexOf(id)}
         <div
           class="flex items-center gap-3 py-1.5 text-sm {modDragIndex === i ? 'opacity-40' : ''}"
           draggable={modLayout.order.length > 1}
@@ -561,7 +572,7 @@
           <label class="flex items-center gap-2 cursor-pointer min-w-0 {modLayout.hidden.includes(id) ? 'text-muted' : ''}">
             <input type="checkbox" checked={!modLayout.hidden.includes(id)} onchange={() => toggleModule(id)} />
             <span aria-hidden="true">{MODULE_LABEL[id].icon}</span>
-            <span class="truncate">{MODULE_LABEL[id].label}</span>
+            <span class="truncate">{moduleLabel(id)}</span>
           </label>
         </div>
       {/each}
@@ -590,7 +601,20 @@
       ></span>
       <span class="font-semibold">{fleet.running}/{fleet.servers}</span><span class="text-muted">running</span>
     </a>
-    <span><span class="font-semibold">👥 {fleet.players}</span> <span class="text-muted">player{fleet.players === 1 ? "" : "s"} online</span></span>
+    <!-- Players only where something can have players: not on an apps panel, and
+         not on any panel without a game server (older APIs send no game_servers). -->
+    {#if $showGaming && (fleet.game_servers ?? 1) > 0}
+      <span><span class="font-semibold">👥 {fleet.players}</span> <span class="text-muted">player{fleet.players === 1 ? "" : "s"} online</span></span>
+    {/if}
+    {#if fleet.health_checked > 0 && (!$showGaming || fleet.health_down > 0)}
+      <a href="#/servers" class="hover:text-text" title="Running {$terms.servers} with a health check path, and how many of them answer it.">
+        {#if fleet.health_down > 0}
+          <span class="font-semibold text-danger">⚠ {fleet.health_down} not responding</span>
+        {:else}
+          <span class="font-semibold">✓ {fleet.health_checked}/{fleet.health_checked}</span> <span class="text-muted">healthy</span>
+        {/if}
+      </a>
+    {/if}
     <span class="text-muted">
       Containers: <span class="text-text font-medium">{fleet.cpu_percent.toFixed(0)}% CPU</span>
       · <span class="text-text font-medium">{fmtBytes(fleet.mem_mb * 1024 * 1024)} RAM</span>
@@ -803,9 +827,9 @@
 {/snippet}
 
 {#snippet modRecent()}
-<h2 class="text-lg font-semibold mb-3">Recent servers</h2>
+<h2 class="text-lg font-semibold mb-3">Recent {$terms.servers}</h2>
 {#if servers.length === 0}
-  <div class="card p-4 mb-8 text-muted text-sm">No servers yet. Create one from the Servers page.</div>
+  <div class="card p-4 mb-8 text-muted text-sm">No {$terms.servers} yet. Create one from the {$terms.Servers} page.</div>
 {:else}
   <div class="grid grid-cols-1 gap-3 lg:grid-cols-2 mb-8">
     {#each servers.slice(0, 8) as s}
@@ -906,7 +930,7 @@
   {:else if id === "hosthistory"}{@render modHostHistory()}
   {:else if id === "opsdigest"}{@render modOpsDigest()}
   {:else if id === "askkvasir"}{@render modAskKvasir()}
-  {:else if id === "whosonline"}{@render modWhosOnline()}
+  {:else if id === "whosonline"}{#if $showGaming}{@render modWhosOnline()}{/if}
   {:else if id === "recent"}{@render modRecent()}
   {:else if id === "activity"}{@render modActivity()}
   {/if}

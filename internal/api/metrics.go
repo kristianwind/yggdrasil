@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/kristianwind/yggdrasil/internal/gameskill"
 	"github.com/kristianwind/yggdrasil/internal/query"
 	"github.com/kristianwind/yggdrasil/internal/rbac"
 )
@@ -191,6 +192,40 @@ func (s *Server) handleServerMetrics(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleFleetSummary(w http.ResponseWriter, r *http.Request) {
 	visible, admin := s.visibleServerIDs(r)
 	var total, running int
+	// How many of them are games -- the UI shows a player count only when there
+	// is something that could have players -- and, for the apps, how many of the
+	// running ones with a health check are answering. That is what an apps panel
+	// shows in the player count's place.
+	gameServers, healthChecked, healthDown := 0, 0, 0
+	{
+		kinds := s.runeKinds(r.Context())
+		type srow struct{ id, skill, healthPath, status string }
+		var all []srow
+		if gr, gerr := s.db.QueryContext(r.Context(),
+			"SELECT id, gameskill_id, COALESCE(health_path,''), status FROM servers"); gerr == nil {
+			for gr.Next() {
+				var x srow
+				if gr.Scan(&x.id, &x.skill, &x.healthPath, &x.status) == nil {
+					all = append(all, x)
+				}
+			}
+			gr.Close()
+		}
+		for _, x := range all {
+			if !admin && !visible[x.id] {
+				continue
+			}
+			if kinds[x.skill] == gameskill.KindGame {
+				gameServers++
+			}
+			if x.status == "running" && x.healthPath != "" {
+				healthChecked++
+				if s.serverHealth(x.id, x.healthPath) == "down" {
+					healthDown++
+				}
+			}
+		}
+	}
 	if admin {
 		s.db.QueryRowContext(r.Context(), "SELECT COUNT(*), COALESCE(SUM(status='running'),0) FROM servers").Scan(&total, &running)
 	} else {
@@ -231,11 +266,14 @@ func (s *Server) handleFleetSummary(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	jsonOK(w, map[string]any{
-		"servers":     total,
-		"running":     running,
-		"players":     players,
-		"cpu_percent": cpu,
-		"mem_mb":      mem,
+		"servers":        total,
+		"running":        running,
+		"players":        players,
+		"game_servers":   gameServers,
+		"health_checked": healthChecked,
+		"health_down":    healthDown,
+		"cpu_percent":    cpu,
+		"mem_mb":         mem,
 	})
 }
 
@@ -276,30 +314,42 @@ func (s *Server) handleFleetPlayers(w http.ResponseWriter, r *http.Request) {
 		Names []string `json:"names"` // empty when names aren't exposed
 	}
 	out := make([]serverPlayers, len(list))
+	asked := make([]bool, len(list)) // false = no query protocol: not a game, left out
 	var wg sync.WaitGroup
 	for i, x := range list {
 		wg.Add(1)
 		go func(i int, x sv) {
 			defer wg.Done()
 			defer recoverLog("fleetPlayers")
+			rt, err := s.loadRuntime(context.Background(), x.id)
+			if err != nil || rt.gs.Query == nil {
+				// Nothing to ask: an app or a database has no players. Listing it
+				// as "no query" put WordPress sites under "Who's online".
+				return
+			}
 			sp := serverPlayers{Name: x.name, Count: -1, Names: []string{}}
-			if rt, err := s.loadRuntime(context.Background(), x.id); err == nil && rt.gs.Query != nil {
-				if st, e := query.Query(rt.gs.Query.Type, "127.0.0.1", rt.queryPort(), 3*time.Second); e == nil {
-					sp.Count = st.Players
-				}
-				if names, e := query.QueryPlayers(rt.gs.Query.Type, "127.0.0.1", rt.queryPort(), 3*time.Second); e == nil {
-					for _, n := range names {
-						if strings.TrimSpace(n) != "" {
-							sp.Names = append(sp.Names, n)
-						}
+			if st, e := query.Query(rt.gs.Query.Type, "127.0.0.1", rt.queryPort(), 3*time.Second); e == nil {
+				sp.Count = st.Players
+			}
+			if names, e := query.QueryPlayers(rt.gs.Query.Type, "127.0.0.1", rt.queryPort(), 3*time.Second); e == nil {
+				for _, n := range names {
+					if strings.TrimSpace(n) != "" {
+						sp.Names = append(sp.Names, n)
 					}
 				}
 			}
 			out[i] = sp
+			asked[i] = true
 		}(i, x)
 	}
 	wg.Wait()
-	jsonOK(w, out)
+	kept := []serverPlayers{}
+	for i := range out {
+		if asked[i] {
+			kept = append(kept, out[i])
+		}
+	}
+	jsonOK(w, kept)
 }
 
 // handleServersMetricsMini returns a compact recent CPU series per server (last

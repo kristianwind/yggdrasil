@@ -440,6 +440,10 @@ func (s *Server) buildRouter() *chi.Mux {
 		r.Post("/api/mcp", s.handleMCP)
 		r.Get("/api/mcp", s.handleMCPUnsupported)
 		r.Delete("/api/mcp", s.handleMCPUnsupported)
+		// Panel profile (apps / gaming / hybrid) + its setup guide. The effective
+		// profile also rides on /api/auth/me so every user's UI follows it.
+		r.Get("/api/settings/panel-profile", s.requireAdmin(s.handleGetPanelProfile))
+		r.Put("/api/settings/panel-profile", s.requireAdmin(s.handleSetPanelProfile))
 		r.Get("/api/settings/confirm-actions", s.requireAdmin(s.handleGetConfirmActions))
 		r.Put("/api/settings/confirm-actions", s.requireAdmin(s.handleSetConfirmActions))
 		r.Delete("/api/backups/{id}", s.handleDeleteBackup)

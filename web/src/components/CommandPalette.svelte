@@ -8,6 +8,7 @@
   import { toggleTheme } from "../lib/theme.js";
   import { api } from "../lib/api.js";
   import { toast } from "../lib/toast.js";
+  import { profile, terms, visibleNav } from "../lib/profile.js";
 
   const can = (s, p) => s?.perms?.includes(p) ?? false;
   async function serverAction(s, verb, label) {
@@ -29,11 +30,11 @@
   const pages = [
     { label: "Dashboard", path: "/", icon: "📊" },
     { label: "Statistics", path: "/statistics", icon: "📈", admin: true },
-    { label: "Servers", path: "/servers", icon: "🖥️" },
+    { label: "Servers", path: "/servers", icon: "🖥️", term: "Servers" },
     { label: "Runes", path: "/runes", icon: "ᚱ" },
     { label: "Schedules", path: "/schedules", icon: "⏰" },
     { label: "Domains", path: "/domains", icon: "🌐" },
-    { label: "Bans", path: "/bans", icon: "🚫", admin: true },
+    { label: "Bans", path: "/bans", icon: "🚫", admin: true, gaming: true },
     { label: "Users", path: "/users", icon: "👥", admin: true },
     { label: "Audit log", path: "/audit", icon: "📜", admin: true },
     { label: "Settings", path: "/settings", icon: "⚙️", admin: true },
@@ -64,9 +65,9 @@
   const items = $derived.by(() => {
     const isAdmin = $user?.role === "admin";
     const out = [];
-    for (const p of pages) {
-      if (p.admin && !isAdmin) continue;
-      out.push({ icon: p.icon, label: p.label, hint: "Page", run: () => navigate(p.path) });
+    // Same rule as the sidebar: no game-only pages on an apps panel.
+    for (const p of visibleNav(pages, { role: $user?.role, profile: $profile })) {
+      out.push({ icon: p.icon, label: p.term ? $terms[p.term] : p.label, hint: "Page", run: () => navigate(p.path) });
     }
     for (const s of servers) {
       out.push({ icon: "🖥️", label: s.name, hint: s.status, run: () => navigate(`/servers/${s.id}`) });
@@ -82,7 +83,7 @@
       }
     }
     if ($user?.can_create) {
-      out.push({ icon: "➕", label: "New server", hint: "Action", run: () => navigate("/servers?new=1") });
+      out.push({ icon: "➕", label: $terms.newServer, hint: "Action", run: () => navigate("/servers?new=1") });
     }
     if (isAdmin) {
       out.push({ icon: "👥", label: "New user", hint: "Action", run: () => navigate("/users") });

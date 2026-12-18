@@ -346,7 +346,8 @@ variables:
 | `key` | string | **Required.** The env var name and the `{{KEY}}` placeholder. |
 | `name` | string | The form label. Falls back to `key`. |
 | `type` | string | **Required.** One of `string`, `int`, `bool`, `select`. |
-| `options` | list | **Required for `select`.** The dropdown entries. |
+| `options` | list | **Required for `select`.** The dropdown entries. On a `string` they are suggestions: the form lists them with **Custom…** for any other value. |
+| `labels` | map | Readable names for `options` in the form, option → text. An option without one shows its value. Every key must be one of `options`. |
 | `default` | any | Pre-filled value. Stringified when it reaches the container. |
 | `required` | bool | Marks the field with an asterisk in the form. |
 | `min`, `max` | int | Bounds for an `int`. Optional, and independent — you can set just one. |
@@ -358,7 +359,7 @@ There is no default type — a variable with no `type`, or an unknown one, fails
 
 | type | renders as | accepted values |
 |------|-----------|-----------------|
-| `string` | text input, or a password field if it's a secret | anything |
+| `string` | text input, a password field if it's a secret, or a list with **Custom…** if it has `options` | anything |
 | `int` | number input, bounded by `min`/`max` | a whole number, within bounds |
 | `bool` | checkbox, templated as `true` / `false` | `true` or `false` |
 | `select` | dropdown over `options` | one of `options` |

@@ -539,7 +539,12 @@ var in the install and runtime containers.</p>
 <tr>
 <td><code>options</code></td>
 <td>list</td>
-<td><strong>Required for <code>select</code>.</strong> The dropdown entries.</td>
+<td><strong>Required for <code>select</code>.</strong> The dropdown entries. On a <code>string</code> they are suggestions: the form lists them with <strong>Custom…</strong> for any other value.</td>
+</tr>
+<tr>
+<td><code>labels</code></td>
+<td>map</td>
+<td>Readable names for <code>options</code> in the form, option → text. An option without one shows its value. Every key must be one of <code>options</code>.</td>
 </tr>
 <tr>
 <td><code>default</code></td>
@@ -585,7 +590,7 @@ var in the install and runtime containers.</p>
 <tbody>
 <tr>
 <td><code>string</code></td>
-<td>text input, or a password field if it&rsquo;s a secret</td>
+<td>text input, a password field if it&rsquo;s a secret, or a list with <strong>Custom…</strong> if it has <code>options</code></td>
 <td>anything</td>
 </tr>
 <tr>
